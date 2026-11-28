@@ -91,6 +91,22 @@ En la rama `chyrp-lite` se añade el proceso ETL para migrar las entradas y pág
 - **Ejercicio 2 (Migración de páginas estáticas a `pages`)**: añadidas `transformar_pagina` (función pura), `extraer_paginas` y `cargar_paginas` para migrar páginas como `content/about.md` a la tabla `pages` de Chyrp Lite, junto con la suite `TestTransformarPagina`.
 - **Ejercicio 4 (Soporte de autor por `--autor` y `author` en *front matter*)**: `leer_entrada` extrae el campo `author` si aparece en el *front matter* YAML y `transformar` resuelve su `user_id` a partir del diccionario de usuarios de Chyrp Lite (o usa el `--autor` indicado por línea de comandos), manteniendo `transformar` pura y probada con `test_autor_en_front_matter`.
 
+## Migración a MariaDB (P1.3 - Iker Estebaranz Corcobado)
+
+En la rama `mariadb` se añaden las herramientas para pasar los datos del blog de Chyrp Lite en SQLite a un servidor MariaDB:
+
+- `tools/sqlite2maria.py`: filtro de Unix en Python (solo biblioteca estándar) que lee una copia de la base de datos `.sqlite` en modo solo lectura (`mode=ro`) y genera por salida estándar el volcado SQL (`DELETE` + `INSERT` en lotes dentro de una única transacción con `SET NAMES utf8mb4`). Omite por defecto la tabla `sessions`.
+- `tools/test_sqlite2maria.py`: pruebas unitarias de las funciones puras del volcado (`literal`, `ident`, `insert_lote`, `lotes`, `sentencias_tabla` y `volcado`).
+- `Makefile`: nuevo objetivo `maria` (`make maria ORIGEN=/ruta/copia.sqlite`) que genera `build/chyrp.sql`.
+
+Flujo de uso comprobado:
+
+```bash
+make test
+make maria ORIGEN=$HOME/chyrp-datos/origen-p13.sqlite
+mariadb -u chyrp -p chyrp < build/chyrp.sql
+```
+
 ## Límites a propósito (KISS)
 
 `tools/index.py` entiende front matter YAML simple (`clave: valor` y `tags: [a, b]`); no TOML ni listas
