@@ -107,6 +107,11 @@ make maria ORIGEN=$HOME/chyrp-datos/origen-p13.sqlite
 mariadb -u chyrp -p chyrp < build/chyrp.sql
 ```
 
+### Ampliación añadida (ejercicios)
+
+- En `tools/sqlite2maria.py` se ha añadido la función pura `detectar_duplicados_ci` (avisa en `stderr` si hay usuarios que colisionan al ignorar mayúsculas/minúsculas en `users.login`, evitando descubrirlo tarde con el `ERROR 1062` de MariaDB) y la opción `--solo` para volcar únicamente las tablas indicadas.
+- En `tools/test_sqlite2maria.py` se han añadido pruebas unitarias para estas ampliaciones (`TestAmpliaciones`), todas en verde con `make test`.
+
 ## Límites a propósito (KISS)
 
 `tools/index.py` entiende front matter YAML simple (`clave: valor` y `tags: [a, b]`); no TOML ni listas
