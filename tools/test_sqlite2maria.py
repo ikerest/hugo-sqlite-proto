@@ -3,9 +3,21 @@
 No hace falta SQLite ni MariaDB: son funciones que reciben datos y devuelven texto.
 Ejecuta:  make test   (o: python3 -m unittest discover -s tools -v)
 """
+import sqlite3
 import unittest
 
-from sqlite2maria import EPILOGO, PREAMBULO, ident, insert_lote, literal, lotes, sentencias_tabla, volcado
+from sqlite2maria import (
+    EPILOGO,
+    PREAMBULO,
+    detectar_duplicados_ci,
+    ident,
+    insert_lote,
+    listar_tablas,
+    literal,
+    lotes,
+    sentencias_tabla,
+    volcado,
+)
 
 
 class TestLiteral(unittest.TestCase):
@@ -66,6 +78,26 @@ class TestVolcado(unittest.TestCase):
         tablas = [("groups", ["id"], [(1,), (2,)])]
         self.assertEqual(volcado(tablas), volcado(tablas))
         self.assertEqual(tablas, [("groups", ["id"], [(1,), (2,)])])
+
+
+class TestAmpliaciones(unittest.TestCase):
+    def test_detecta_duplicados_ci(self):
+        cols = ["id", "login"]
+        filas = [(1, "iker"), (2, "IKER"), (3, "ana")]
+        self.assertEqual(detectar_duplicados_ci(cols, filas, "login"), [("iker", ["iker", "IKER"])])
+
+    def test_sin_duplicados_ci(self):
+        cols = ["id", "login"]
+        filas = [(1, "iker"), (2, "ana")]
+        self.assertEqual(detectar_duplicados_ci(cols, filas, "login"), [])
+
+    def test_listar_tablas_con_solo(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE posts (id INT)")
+        con.execute("CREATE TABLE users (id INT)")
+        con.execute("CREATE TABLE sessions (id INT)")
+        self.assertEqual(listar_tablas(con, ["sessions"], solo=["users"]), ["users"])
+        con.close()
 
 
 if __name__ == "__main__":

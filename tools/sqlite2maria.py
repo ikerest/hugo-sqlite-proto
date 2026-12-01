@@ -13,8 +13,9 @@ El volcado NO crea tablas: Chyrp Lite las crea al instalarse sobre MariaDB y
 aquí solo se mueven los DATOS. Para que se pueda repetir sin duplicar, cada
 tabla se vacía (DELETE) y se rellena (INSERT) dentro de UNA transacción.
 
-  literal, ident, insert_lote, lotes, sentencias_tabla, volcado   (PURAS)
-  listar_tablas, leer_tabla, main                                  (efectos)
+  literal, ident, insert_lote, lotes, sentencias_tabla, volcado,
+  detectar_duplicados_ci                                               (PURAS)
+  listar_tablas, leer_tabla, main                                      (efectos)
 
 Solo biblioteca estándar. Límites (a propósito, KISS): sin DDL, sin vistas,
 sin disparadores; `sessions` se omite por defecto (son sesiones caducables).
@@ -27,6 +28,7 @@ PREAMBULO = "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSTART TRANSACTION;\n
 EPILOGO = "COMMIT;\nSET FOREIGN_KEY_CHECKS=1;\n"
 
 # --- funciones puras ---------------------------------------------------------
+
 
 def literal(valor):
     """Valor de Python → literal SQL de MariaDB."""
@@ -69,6 +71,21 @@ def sentencias_tabla(tabla, columnas, filas, tamano=100):
     return [vaciar] + [insert_lote(tabla, columnas, lote) for lote in lotes(filas, tamano)]
 
 
+def detectar_duplicados_ci(columnas, filas, columna):
+    """Detecta valores que colisionan al comparar sin distinguir mayúsculas."""
+    if columna not in columnas:
+        return []
+    idx = columnas.index(columna)
+    vistos = {}
+    for fila in filas:
+        val = fila[idx]
+        if val is None:
+            continue
+        clave = str(val).casefold()
+        vistos.setdefault(clave, []).append(str(val))
+    return [(clave, vals) for clave, vals in vistos.items() if len(vals) > 1]
+
+
 def volcado(tablas, tamano=100):
     """[(nombre, columnas, filas)] → texto SQL completo."""
     cuerpo = []
@@ -79,10 +96,15 @@ def volcado(tablas, tamano=100):
 
 # --- efectos: leer SQLite, escribir en la salida -------------------------------
 
-def listar_tablas(con, excluir):
+
+def listar_tablas(con, excluir, solo=None):
     consulta = ("SELECT name FROM sqlite_master WHERE type = 'table' "
                 "AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    return [r[0] for r in con.execute(consulta) if r[0] not in excluir]
+    nombres = [r[0] for r in con.execute(consulta) if r[0] not in excluir]
+    if solo:
+        permitidas = set(solo)
+        nombres = [n for n in nombres if n in permitidas]
+    return nombres
 
 
 def leer_tabla(con, tabla):
@@ -96,12 +118,23 @@ def main():
     ap.add_argument("--origen", required=True, help="fichero .sqlite (mejor una COPIA)")
     ap.add_argument("--excluir", nargs="*", default=["sessions"],
                     help="tablas que no se vuelcan (por defecto: sessions)")
+    ap.add_argument("--solo", nargs="*", default=None,
+                    help="volcar únicamente las tablas indicadas")
     ap.add_argument("--lote", type=int, default=100, help="filas por INSERT (por defecto 100)")
     args = ap.parse_args()
 
     con = sqlite3.connect(f"file:{args.origen}?mode=ro", uri=True)  # solo lectura
-    tablas = [leer_tabla(con, t) for t in listar_tablas(con, args.excluir)]
+    tablas = [leer_tabla(con, t) for t in listar_tablas(con, args.excluir, args.solo)]
     con.close()
+
+    for nombre, columnas, filas in tablas:
+        if nombre == "users":
+            for clave, vals in detectar_duplicados_ci(columnas, filas, "login"):
+                print(
+                    f"sqlite2maria: AVISO colisión case-insensitive en users.login "
+                    f"('{clave}'): {vals}",
+                    file=sys.stderr,
+                )
 
     sys.stdout.write(volcado(tablas, args.lote))
     for nombre, _, filas in tablas:
